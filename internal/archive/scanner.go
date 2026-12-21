@@ -11,18 +11,175 @@ import (
 	"time"
 )
 
+var ignoredDirNames = map[string]bool{
+	"node_modules":        true,
+	"appwebcache":         true,
+	"cache":               true,
+	"code cache":          true,
+	"offlinepackage":      true,
+	"cloudres":            true,
+	"wmpf":                true,
+	"applet":              true,
+	"vasscupdate":         true,
+	"ads":                 true,
+	"gpu_cache":           true,
+	"crashpad":            true,
+	"logs":                true,
+	"log":                 true,
+	"log-cache":           true,
+	"temp":                true,
+	"nt_temp":             true,
+	"tempfromphone":       true,
+	"thumb":               true,
+	"thumbs":              true,
+	"thumbnail":           true,
+	"thumbnails":          true,
+	"avatar":              true,
+	"avatars":             true,
+	"emoji":               true,
+	"customemotion":       true,
+	"expressionrecommend": true,
+	"mppagefastload":      true,
+	"pag":                 true,
+	"xeditor":             true,
+	"mmkv":                true,
+	"msf":                 true,
+	"ams":                 true,
+	"unitedconfig":        true,
+	"onlinestatus":        true,
+	"resupdatev2":         true,
+	"backup":              true,
+	"backupfiles":         true,
+	"nt_db":               true,
+	"skins":               true,
+	"qqface":              true,
+	"pushhead":            true,
+	"hotfriendinfores":    true,
+	"webcache":            true,
+	"blob_storage":        true,
+	"dawngraphitecache":   true,
+	"dawnwebgpucache":     true,
+	"dynamic_module":      true,
+	"dynamic_package":     true,
+	"global":              true,
+	"vasupdatesystem":     true,
+	"weatherbgcache":      true,
+	"qqexbrowser":         true,
+	"favicons":            true,
+	"emotionicon":         true,
+	"general":             true,
+	"config":              true,
+	"all users":           true,
+	"napcat":              true,
+	"qqguild":             true,
+}
+
+func isIgnoredDir(name string) bool {
+	low := strings.ToLower(strings.TrimSpace(name))
+	if low == "" || strings.HasPrefix(low, ".") {
+		return true
+	}
+	return ignoredDirNames[low]
+}
+
+func looksLikeNativeCacheDir(rootDir string) bool {
+	low := strings.ToLower(filepath.Clean(rootDir))
+	markers := []string{
+		"wechat files", "xwechat_files", "filestorage", "msgattach",
+		"tencent files", "nt_qq", "nt_data",
+	}
+	for _, m := range markers {
+		if strings.Contains(low, m) {
+			return true
+		}
+	}
+	// Check immediate children for QQ/WeChat native structure
+	entries, err := os.ReadDir(rootDir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		n := strings.ToLower(e.Name())
+		if n == "nt_qq" || n == "filestorage" || n == "msgattach" || strings.HasPrefix(n, "wxid_") {
+			return true
+		}
+	}
+	return false
+}
+
+func isHexHashDir(s string) bool {
+	if len(s) != 32 && len(s) != 40 {
+		return false
+	}
+	for _, r := range s {
+		if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f') || (r >= 'A' && r <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
+
+// friendlyFolderGroup collapses noisy nested cache segments (like 32-char MD5 dirs, FileStorage, Ori)
+// into clean, readable session group names (e.g. "wxid_xxx / Image / 2026-12" or "2739531832 / Pic / 2026-12").
+func friendlyFolderGroup(rootDir, filePath string) string {
+	relDir, err := filepath.Rel(rootDir, filepath.Dir(filePath))
+	if err != nil || relDir == "." || relDir == "" {
+		return filepath.Base(rootDir)
+	}
+	parts := strings.Split(filepath.ToSlash(relDir), "/")
+	var clean []string
+	for _, p := range parts {
+		if p == "" || p == "." {
+			continue
+		}
+		low := strings.ToLower(p)
+		if low == "filestorage" || low == "msgattach" || low == "nt_qq" || low == "nt_data" || low == "ori" {
+			continue
+		}
+		if isHexHashDir(p) {
+			continue
+		}
+		clean = append(clean, p)
+	}
+	if len(clean) == 0 {
+		return filepath.Base(rootDir)
+	}
+	if len(clean) > 3 {
+		clean = append(clean[:2], clean[len(clean)-1])
+	}
+	return strings.Join(clean, " / ")
+}
+
+func isLikelyThumbFilename(base string) bool {
+	low := strings.ToLower(base)
+	if strings.HasSuffix(low, "_t.dat") || strings.HasSuffix(low, "_thumb.jpg") || strings.HasSuffix(low, "_thumb.png") {
+		return true
+	}
+	if strings.Contains(low, "_thumb_") || strings.HasPrefix(low, "thumb_") {
+		return true
+	}
+	return false
+}
+
 // ScanDirectory scans a WeChat/QQ export folder or local media cache directory into structured sessions.
 func ScanDirectory(rootDir string, sourceMode string, contextWindow int, defaultTags []string) (*ScanCache, error) {
+	// Strip surrounding quotes commonly copied via Windows "Copy as path"
 	cleaned := strings.TrimSpace(rootDir)
+	cleaned = strings.Trim(cleaned, "\"'")
+	cleaned = strings.TrimSpace(cleaned)
 	if cleaned == "" {
 		return nil, fmt.Errorf("请先填写导出包或本地缓存目录路径")
 	}
+	cleaned = filepath.Clean(cleaned)
 	st, err := os.Stat(cleaned)
 	if err != nil {
-		return nil, fmt.Errorf("目录不存在或无法访问: %w", err)
+		return nil, fmt.Errorf("目录不存在或无法访问 (%s): %w", cleaned, err)
 	}
 	if !st.IsDir() {
-		return nil, fmt.Errorf("请填写文件夹路径（不是单个文件）")
+		return nil, fmt.Errorf("请填写文件夹路径（不是单个文件）: %s", cleaned)
 	}
 
 	mode := strings.ToLower(strings.TrimSpace(sourceMode))
@@ -39,7 +196,8 @@ func ScanDirectory(rootDir string, sourceMode string, contextWindow int, default
 		ItemsByChat:   make(map[string][]MediaItem),
 	}
 
-	if mode != "folder" {
+	// Skip slow structured-export JSON/HTML walk when clearly scanning native WeChat/QQ client cache folders
+	if mode != "folder" && !looksLikeNativeCacheDir(cleaned) {
 		scanStructuredExports(cleaned, mode, contextWindow, defaultTags, cache)
 	}
 
@@ -49,6 +207,9 @@ func ScanDirectory(rootDir string, sourceMode string, contextWindow int, default
 	}
 
 	sort.Slice(cache.Sessions, func(i, j int) bool {
+		if cache.Sessions[i].LatestTime != cache.Sessions[j].LatestTime {
+			return cache.Sessions[i].LatestTime > cache.Sessions[j].LatestTime
+		}
 		if cache.Sessions[i].MediaCount != cache.Sessions[j].MediaCount {
 			return cache.Sessions[i].MediaCount > cache.Sessions[j].MediaCount
 		}
@@ -64,15 +225,19 @@ func scanStructuredExports(rootDir, mode string, contextWindow int, defaultTags 
 			return nil
 		}
 		if d.IsDir() {
-			name := strings.ToLower(d.Name())
-			if strings.HasPrefix(name, ".") || name == "node_modules" {
+			if path != rootDir && isIgnoredDir(d.Name()) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
 		ext := strings.ToLower(filepath.Ext(path))
 		if ext == ".json" || ext == ".jsonl" || ext == ".csv" || ext == ".html" || ext == ".htm" {
-			exportFiles = append(exportFiles, path)
+			if info, statErr := d.Info(); statErr == nil && info.Size() > 0 && info.Size() <= 32*1024*1024 {
+				exportFiles = append(exportFiles, path)
+				if len(exportFiles) >= 500 {
+					return fs.SkipAll
+				}
+			}
 		}
 		return nil
 	})
@@ -109,7 +274,7 @@ func scanStructuredExports(rootDir, mode string, contextWindow int, defaultTags 
 			seenMedia[m.MediaPath] = true
 
 			info, err := os.Stat(m.MediaPath)
-			if err != nil || info.IsDir() {
+			if err != nil || info.IsDir() || info.Size() == 0 {
 				continue
 			}
 			_, isDat := ClassifyMediaExt(m.MediaPath)
@@ -126,7 +291,7 @@ func scanStructuredExports(rootDir, mode string, contextWindow int, defaultTags 
 				photos++
 			}
 			ctxText := BuildContext(msgs, i, contextWindow)
-			refID := fmt.Sprintf("cinechat_%s_%s_%s", plat, ShortHash(title), FileContentHash(m.MediaPath))
+			refID := fmt.Sprintf("cinechat_%s_%s_%s", plat, ShortHash(title), FastFileFingerprint(m.MediaPath, info.Size(), info.ModTime().Unix()))
 			items = append(items, MediaItem{
 				RefID:        refID,
 				SessionID:    sessionID,
@@ -169,7 +334,7 @@ func scanRawFolders(rootDir, mode string, defaultTags []string, cache *ScanCache
 	plat := mode
 	if plat == "auto" || plat == "folder" {
 		low := strings.ToLower(rootDir)
-		if strings.Contains(low, "wechat") || strings.Contains(low, "weixin") || strings.Contains(low, "filestorage") {
+		if strings.Contains(low, "wechat") || strings.Contains(low, "weixin") || strings.Contains(low, "filestorage") || strings.Contains(low, "wxid_") {
 			plat = "wechat"
 		} else if strings.Contains(low, "tencent") || strings.Contains(low, "qq") || strings.Contains(low, "nt_data") {
 			plat = "qq"
@@ -186,10 +351,12 @@ func scanRawFolders(rootDir, mode string, defaultTags []string, cache *ScanCache
 			return nil
 		}
 		if d.IsDir() {
-			name := strings.ToLower(d.Name())
-			if strings.HasPrefix(name, ".") || name == "node_modules" {
+			if path != rootDir && isIgnoredDir(d.Name()) {
 				return filepath.SkipDir
 			}
+			return nil
+		}
+		if isLikelyThumbFilename(d.Name()) {
 			return nil
 		}
 		kind, isDat := ClassifyMediaExt(path)
@@ -201,7 +368,7 @@ func scanRawFolders(rootDir, mode string, defaultTags []string, cache *ScanCache
 			return nil
 		}
 		if isDat {
-			// Verify valid WeChat .dat image signature before including
+			// Verify valid WeChat .dat image signature (4 bytes only — ultra fast)
 			f, err := os.Open(path)
 			if err != nil {
 				return nil
@@ -217,27 +384,24 @@ func scanRawFolders(rootDir, mode string, defaultTags []string, cache *ScanCache
 			}
 		}
 
-		relDir, _ := filepath.Rel(rootDir, filepath.Dir(path))
-		if relDir == "." || relDir == "" {
-			relDir = filepath.Base(rootDir)
-		}
-		sessionID := fmt.Sprintf("%s_%s", plat, ShortHash(relDir))
-		titles[sessionID] = relDir
+		groupTitle := friendlyFolderGroup(rootDir, path)
+		sessionID := fmt.Sprintf("%s_%s", plat, ShortHash(groupTitle))
+		titles[sessionID] = groupTitle
 
 		ts := info.ModTime().Unix()
-		refID := fmt.Sprintf("cinechat_%s_%s_%s", plat, ShortHash(relDir), FileContentHash(path))
+		refID := fmt.Sprintf("cinechat_%s_%s_%s", plat, ShortHash(groupTitle), FastFileFingerprint(path, info.Size(), ts))
 		grouped[sessionID] = append(grouped[sessionID], MediaItem{
 			RefID:        refID,
 			SessionID:    sessionID,
-			SessionTitle: relDir,
+			SessionTitle: groupTitle,
 			Platform:     plat,
-			Title:        filepath.Base(path),
+			Title:        d.Name(),
 			Kind:         kind,
 			AbsPath:      path,
 			IsWeChatDat:  isDat,
 			SizeBytes:    info.Size(),
 			Timestamp:    ts,
-			Tags:         BuildTags(plat, relDir, "", defaultTags),
+			Tags:         BuildTags(plat, groupTitle, "", defaultTags),
 		})
 		return nil
 	})
@@ -271,16 +435,53 @@ func scanRawFolders(rootDir, mode string, defaultTags []string, cache *ScanCache
 	}
 }
 
+func normalizePlatformKey(platform string) string {
+	p := strings.ToLower(strings.TrimSpace(platform))
+	if p == "qq" {
+		return "qq"
+	}
+	if p == "wechat" || p == "weixin" {
+		return "wechat"
+	}
+	return ""
+}
+
+func cacheFilePath(dataDir, platform string) string {
+	if pk := normalizePlatformKey(platform); pk != "" {
+		return filepath.Join(dataDir, "scan_cache_"+pk+".json")
+	}
+	return filepath.Join(dataDir, "scan_cache.json")
+}
+
 func SaveCache(dataDir string, c *ScanCache) error {
+	return SavePlatformCache(dataDir, "", c)
+}
+
+func LoadCache(dataDir string) (*ScanCache, error) {
+	return LoadPlatformCache(dataDir, "")
+}
+
+func SavePlatformCache(dataDir, platform string, c *ScanCache) error {
 	b, err := json.Marshal(c)
 	if err != nil {
 		return err
 	}
+	// Always keep platform-specific cache and fallback default cache in sync
+	if pk := normalizePlatformKey(platform); pk != "" {
+		if err := os.WriteFile(cacheFilePath(dataDir, pk), b, 0o600); err != nil {
+			return err
+		}
+	}
 	return os.WriteFile(filepath.Join(dataDir, "scan_cache.json"), b, 0o600)
 }
 
-func LoadCache(dataDir string) (*ScanCache, error) {
-	raw, err := os.ReadFile(filepath.Join(dataDir, "scan_cache.json"))
+func LoadPlatformCache(dataDir, platform string) (*ScanCache, error) {
+	p := cacheFilePath(dataDir, platform)
+	raw, err := os.ReadFile(p)
+	if err != nil && normalizePlatformKey(platform) != "" {
+		// Do not cross-contaminate wechat/qq caches if requested platform hasn't been scanned yet
+		return nil, err
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -289,4 +490,32 @@ func LoadCache(dataDir string) (*ScanCache, error) {
 		return nil, err
 	}
 	return &c, nil
+}
+
+func LoadSavedDirs(dataDir string) map[string]string {
+	out := map[string]string{"wechat": "", "qq": ""}
+	raw, err := os.ReadFile(filepath.Join(dataDir, "saved_dirs.json"))
+	if err != nil {
+		return out
+	}
+	var m map[string]string
+	if err := json.Unmarshal(raw, &m); err == nil {
+		for k, v := range m {
+			if pk := normalizePlatformKey(k); pk != "" {
+				out[pk] = strings.TrimSpace(v)
+			}
+		}
+	}
+	return out
+}
+
+func SaveDirForPlatform(dataDir, platform, dir string) map[string]string {
+	dirs := LoadSavedDirs(dataDir)
+	if pk := normalizePlatformKey(platform); pk != "" {
+		dirs[pk] = strings.TrimSpace(dir)
+	}
+	if b, err := json.MarshalIndent(dirs, "", "  "); err == nil {
+		_ = os.WriteFile(filepath.Join(dataDir, "saved_dirs.json"), b, 0o600)
+	}
+	return dirs
 }

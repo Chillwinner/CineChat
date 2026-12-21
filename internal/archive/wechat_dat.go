@@ -13,30 +13,44 @@ import (
 )
 
 type datSignature struct {
-	b0, b1 byte
-	ext    string
+	magic []byte
+	ext   string
 }
 
 var wechatImageSigs = []datSignature{
-	{0xFF, 0xD8, ".jpg"},  // JPEG
-	{0x89, 0x50, ".png"},  // PNG
-	{0x47, 0x49, ".gif"},  // GIF
-	{0x42, 0x4D, ".bmp"},  // BMP
-	{0x52, 0x49, ".webp"}, // RIFF/WEBP
+	{[]byte{0xFF, 0xD8, 0xFF}, ".jpg"},       // JPEG (3-byte strict)
+	{[]byte{0x89, 0x50, 0x4E, 0x47}, ".png"}, // PNG  (4-byte strict)
+	{[]byte{0x47, 0x49, 0x46, 0x38}, ".gif"}, // GIF  (4-byte strict)
+	{[]byte{0x52, 0x49, 0x46, 0x46}, ".webp"}, // RIFF/WEBP (4-byte strict)
 }
 
-// DecodeWeChatDat detects the single-byte XOR key from WeChat PC .dat image files and decodes them.
+// DecodeWeChatDat detects the single-byte XOR key from WeChat PC 3.x .dat image files and decodes them.
+// WeChat 4.0 (Weixin 4.x) V1/V2 AES-encrypted .dat files (07 08 56 31 / 07 08 56 32) are explicitly rejected
+// so users are not shown broken thumbnails (export via MemoTrace / WeFlow for WeChat 4.0 images).
 func DecodeWeChatDat(raw []byte) (decoded []byte, ext string, err error) {
 	if len(raw) < 4 {
 		return nil, "", fmt.Errorf("dat file too short")
 	}
+	// Explicitly reject WeChat 4.0 V1/V2 AES-encrypted .dat headers (\x07\x08V1 / \x07\x08V2)
+	if raw[0] == 0x07 && raw[1] == 0x08 && raw[2] == 0x56 && (raw[3] == 0x31 || raw[3] == 0x32) {
+		return nil, "", fmt.Errorf("wechat 4.0 encrypted .dat requires export tool (WeFlow/MemoTrace)")
+	}
 	var xorKey byte
 	found := false
 	for _, sig := range wechatImageSigs {
-		k0 := raw[0] ^ sig.b0
-		k1 := raw[1] ^ sig.b1
-		if k0 == k1 {
-			xorKey = k0
+		if len(raw) < len(sig.magic) {
+			continue
+		}
+		k := raw[0] ^ sig.magic[0]
+		match := true
+		for i := 1; i < len(sig.magic); i++ {
+			if (raw[i] ^ sig.magic[i]) != k {
+				match = false
+				break
+			}
+		}
+		if match {
+			xorKey = k
 			ext = sig.ext
 			found = true
 			break

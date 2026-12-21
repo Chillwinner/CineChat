@@ -87,6 +87,11 @@ func ShortHash(s string) string {
 	return hex.EncodeToString(h[:8])
 }
 
+// FastFileFingerprint computes a zero-disk-I/O deterministic fingerprint for rapid directory scanning.
+func FastFileFingerprint(absPath string, size int64, modUnix int64) string {
+	return ShortHash(fmt.Sprintf("%s|%d|%d", filepath.Clean(absPath), size, modUnix))
+}
+
 func FileContentHash(path string) string {
 	f, err := os.Open(path)
 	if err != nil {

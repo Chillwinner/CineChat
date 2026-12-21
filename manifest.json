@@ -1,7 +1,7 @@
 {
   "id": "cinechat",
   "name": "CineChat",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Zero-risk offline WeChat & QQ chat export and local cache media importer for CineVec — preserves group names, senders, and surrounding chat context.",
   "runtime": "binary",
   "capabilities": ["ingest"],
@@ -59,6 +59,7 @@
     }
   ],
   "actions": [
+    { "id": "pick_directory", "label": "Pick Local Directory", "async": false },
     { "id": "scan_source", "label": "Scan Export / Cache Directory", "async": false },
     { "id": "list_media", "label": "Browse Session Media", "async": true },
     { "id": "import_media", "label": "Import Media into CineVec", "async": true }
