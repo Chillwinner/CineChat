@@ -51,6 +51,8 @@ func main() {
 	payload := protocol.ReadPayload()
 
 	switch action {
+	case "pick_directory":
+		handlePickDirectory(cfg, payload)
 	case "scan_source":
 		handleScanSource(cfg, payload)
 	case "list_media":
@@ -63,26 +65,80 @@ func main() {
 	}
 }
 
+func handlePickDirectory(cfg protocol.Config, payload map[string]any) {
+	platform := strings.ToLower(strField(payload, "platform"))
+	if platform != "qq" && platform != "wechat" {
+		platform = "wechat"
+	}
+	saved := archive.LoadSavedDirs(cfg.DataDir)
+	initialDir := strField(payload, "initial_dir")
+	if initialDir == "" {
+		initialDir = saved[platform]
+	}
+	title := "请选择微信聊天记录导出或本地文件夹"
+	if platform == "qq" {
+		title = "请选择 QQ 聊天记录导出或本地文件夹"
+	}
+	picked, err := archive.PickDirectory(title, initialDir)
+	if err != nil {
+		protocol.EmitError(err.Error())
+		os.Exit(1)
+	}
+	if picked == "" {
+		protocol.EmitResult(map[string]any{
+			"picked":     false,
+			"platform":   platform,
+			"path":       "",
+			"saved_dirs": saved,
+		})
+		return
+	}
+	saved = archive.SaveDirForPlatform(cfg.DataDir, platform, picked)
+	protocol.EmitResult(map[string]any{
+		"picked":     true,
+		"platform":   platform,
+		"path":       picked,
+		"saved_dirs": saved,
+	})
+}
+
 func handleScanSource(cfg protocol.Config, payload map[string]any) {
 	rootDir := strField(payload, "root_dir")
+	platform := strings.ToLower(strField(payload, "platform"))
 	sourceMode := strField(payload, "source_mode")
+	if platform == "" && (sourceMode == "wechat" || sourceMode == "qq") {
+		platform = sourceMode
+	}
+	if sourceMode == "" && (platform == "wechat" || platform == "qq") {
+		sourceMode = platform
+	}
+
+	savedDirs := archive.LoadSavedDirs(cfg.DataDir)
 	if rootDir == "" {
-		// Return cached scan if available so refreshing the UI restores last scanned directory
-		if cached, err := archive.LoadCache(cfg.DataDir); err == nil {
+		// Return cached scan for the requested platform so switching tabs or refreshing restores immediately
+		if cached, err := archive.LoadPlatformCache(cfg.DataDir, platform); err == nil {
 			protocol.EmitResult(map[string]any{
+				"platform":       platform,
 				"root_dir":       cached.RootDir,
 				"source_mode":    cached.SourceMode,
 				"context_window": cached.ContextWindow,
 				"sessions":       cached.Sessions,
+				"saved_dirs":     savedDirs,
 				"cached":         true,
 			})
 			return
 		}
+		dir := ""
+		if platform != "" {
+			dir = savedDirs[platform]
+		}
 		protocol.EmitResult(map[string]any{
-			"root_dir":       "",
-			"source_mode":    "auto",
+			"platform":       platform,
+			"root_dir":       dir,
+			"source_mode":    sourceMode,
 			"context_window": cfg.ContextWindow,
 			"sessions":       []archive.ChatSession{},
+			"saved_dirs":     savedDirs,
 			"cached":         false,
 		})
 		return
@@ -93,22 +149,28 @@ func handleScanSource(cfg protocol.Config, payload map[string]any) {
 		protocol.EmitError(err.Error())
 		os.Exit(1)
 	}
-	if err := archive.SaveCache(cfg.DataDir, scanned); err != nil {
+	if platform != "" {
+		savedDirs = archive.SaveDirForPlatform(cfg.DataDir, platform, scanned.RootDir)
+	}
+	if err := archive.SavePlatformCache(cfg.DataDir, platform, scanned); err != nil {
 		protocol.EmitLog("保存扫描缓存失败: " + err.Error())
 	}
 	protocol.EmitResult(map[string]any{
+		"platform":       platform,
 		"root_dir":       scanned.RootDir,
 		"source_mode":    scanned.SourceMode,
 		"context_window": scanned.ContextWindow,
 		"sessions":       scanned.Sessions,
+		"saved_dirs":     savedDirs,
 		"cached":         false,
 	})
 }
 
 func handleListMedia(cfg protocol.Config, payload map[string]any) {
-	cache, err := archive.LoadCache(cfg.DataDir)
+	platform := strings.ToLower(strField(payload, "platform"))
+	cache, err := archive.LoadPlatformCache(cfg.DataDir, platform)
 	if err != nil {
-		protocol.EmitError("请先扫描聊天记录导出目录")
+		protocol.EmitError("请先选择并扫描目录")
 		os.Exit(1)
 	}
 	sessionID := strField(payload, "session_id")
@@ -216,9 +278,10 @@ func handleListMedia(cfg protocol.Config, payload map[string]any) {
 }
 
 func handleImportMedia(cfg protocol.Config, payload map[string]any) {
-	cache, err := archive.LoadCache(cfg.DataDir)
+	platform := strings.ToLower(strField(payload, "platform"))
+	cache, err := archive.LoadPlatformCache(cfg.DataDir, platform)
 	if err != nil {
-		protocol.EmitError("请先扫描聊天记录导出目录")
+		protocol.EmitError("请先选择并扫描目录")
 		os.Exit(1)
 	}
 	sessionID := strField(payload, "session_id")
