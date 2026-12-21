@@ -1,0 +1,66 @@
+{
+  "id": "cinechat",
+  "name": "CineChat",
+  "version": "1.0.0",
+  "description": "Zero-risk offline WeChat & QQ chat export and local cache media importer for CineVec — preserves group names, senders, and surrounding chat context.",
+  "runtime": "binary",
+  "capabilities": ["ingest"],
+  "nav_entry": {
+    "label": "CineChat",
+    "icon": "chats-circle"
+  },
+  "workspace": "archive",
+  "entry": {
+    "windows_amd64": "bin/cinechat-core.exe",
+    "linux_amd64": "bin/cinechat-core-linux-amd64",
+    "linux_arm64": "bin/cinechat-core-linux-arm64",
+    "darwin_arm64": "bin/cinechat-core-darwin-arm64",
+    "darwin_amd64": "bin/cinechat-core-darwin-amd64"
+  },
+  "config_schema": [
+    {
+      "key": "store_original",
+      "label": "Store Original Files in CineVec Storage",
+      "type": "boolean",
+      "default": true,
+      "help": "On by default: saves full original photos & videos into CineVec storage so media remains playable even after deleting or moving the export folder.",
+      "group": "advanced"
+    },
+    {
+      "key": "context_window",
+      "label": "Adjacent Context Messages (before & after)",
+      "type": "number",
+      "default": 1,
+      "help": "Number of neighboring text messages before and after each photo/video to attach as description (0 = disabled, default 1, max 5).",
+      "group": "advanced"
+    },
+    {
+      "key": "min_file_kb",
+      "label": "Minimum Image Size Filter (KB)",
+      "type": "number",
+      "default": 10,
+      "help": "Automatically skips tiny stickers/icons during bulk import (explicitly selected items are never skipped).",
+      "group": "advanced"
+    },
+    {
+      "key": "default_tags",
+      "label": "Default Tags (comma-separated)",
+      "type": "string",
+      "placeholder": "chat, backup",
+      "group": "advanced"
+    },
+    {
+      "key": "default_private",
+      "label": "Import into Protected Space by Default",
+      "type": "boolean",
+      "default": false,
+      "help": "Visible only when Protected Space is unlocked; automatically marks imported media as protected.",
+      "group": "advanced"
+    }
+  ],
+  "actions": [
+    { "id": "scan_source", "label": "Scan Export / Cache Directory", "async": false },
+    { "id": "list_media", "label": "Browse Session Media", "async": true },
+    { "id": "import_media", "label": "Import Media into CineVec", "async": true }
+  ]
+}
