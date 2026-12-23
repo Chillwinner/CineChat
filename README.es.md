@@ -28,7 +28,7 @@
 
 ## 🚀 Inicio Rápido
 
-1. Abre **CineVec** (`v2.3+`) → **Settings → Plugin Center & Marketplace**.
+1. Abre **CineVec** (`v1.3+`) → **Settings → Plugin Center & Marketplace**.
 2. Añade esta URL de registro e instala **CineChat** con un clic:
    ```text
    https://raw.githubusercontent.com/Chillwinner/CineChat/main/registry.json

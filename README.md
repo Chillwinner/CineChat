@@ -70,7 +70,7 @@
 
 ## 🚀 Installation & Quick Start
 
-> **Prerequisite**: A running [CineVec](https://github.com/Chillwinner/Cinevec) instance (`v2.3+`, Docker or local install on Windows, macOS, or Linux).
+> **Prerequisite**: A running [CineVec](https://github.com/Chillwinner/Cinevec) instance (`v1.3+`, Docker or local install on Windows, macOS, or Linux).
 
 ### ⚡ Option A: One-Click Marketplace Install (Recommended)
 

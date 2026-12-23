@@ -28,7 +28,7 @@
 
 ## 🚀 クイックスタート
 
-1. **CineVec**（`v2.3+`）→ **Settings → Plugin Center & Marketplace** を開きます。
+1. **CineVec**（`v1.3+`）→ **Settings → Plugin Center & Marketplace** を開きます。
 2. 以下のレジストリ URL を追加して **CineChat** をワンクリックインストールします：
    ```text
    https://raw.githubusercontent.com/Chillwinner/CineChat/main/registry.json

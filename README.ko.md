@@ -28,7 +28,7 @@
 
 ## 🚀 빠른 시작
 
-1. **CineVec**(`v2.3+`) → **Settings → Plugin Center & Marketplace**로 이동합니다.
+1. **CineVec**(`v1.3+`) → **Settings → Plugin Center & Marketplace**로 이동합니다.
 2. 아래 레지스트리 URL을 추가하고 **CineChat**을 원클릭 설치합니다:
    ```text
    https://raw.githubusercontent.com/Chillwinner/CineChat/main/registry.json

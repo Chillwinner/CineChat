@@ -70,7 +70,7 @@
 
 ## 🚀 安装与快速上手
 
-> **前置要求**：已运行 [CineVec](https://github.com/Chillwinner/Cinevec)（`v2.3+`，支持 Windows、macOS 与 Linux Docker）。
+> **前置要求**：已运行 [CineVec](https://github.com/Chillwinner/Cinevec)（`v1.3+`，支持 Windows、macOS 与 Linux Docker）。
 
 ### ⚡ 方式 A：通过 CineVec 插件市场一键安装（推荐）
 
