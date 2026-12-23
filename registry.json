@@ -4,14 +4,14 @@
     {
       "id": "cinechat",
       "name": "CineChat",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "Zero-risk offline WeChat & QQ chat export and local cache media importer plugin for CineVec — preserves group/session names, senders, and surrounding chat context.",
       "runtime": "binary",
       "capabilities": [
         "ingest"
       ],
       "download_url": "https://github.com/Chillwinner/CineChat/releases/latest/download/cinechat-universal.zip",
-      "sha256": "e3253f9b65ec1913ae05e5381d3dd2599ff079c648dbaf90e461634dd0d17a34"
+      "sha256": "cf530b2683e5e63bed1270beca024fd2f91d5380279de35fc1ca4ffee41e551a"
     }
   ]
 }
