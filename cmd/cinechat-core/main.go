@@ -227,7 +227,7 @@ func handleListMedia(cfg protocol.Config, payload map[string]any) {
 		page[i].AlreadyImported = existing[page[i].RefID]
 	}
 
-	// Emit initial list immediately before generating image thumbnails
+	// Emit initial list immediately before generating image & video thumbnails
 	protocol.EmitProgress(0.25, fmt.Sprintf("正在生成缩略图 (%d 条)...", len(page)))
 	protocol.EmitResult(map[string]any{
 		"candidates":  page,
@@ -235,13 +235,13 @@ func handleListMedia(cfg protocol.Config, payload map[string]any) {
 		"total":       total,
 	})
 
-	// Generate lightweight thumbnails concurrently (max 6 workers)
-	sem := make(chan struct{}, 6)
+	// Generate lightweight thumbnails concurrently (max 4 workers to stay low-CPU)
+	sem := make(chan struct{}, 4)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	lastEmit := time.Now()
 	for i := range page {
-		if page[i].Kind != "image" {
+		if page[i].Kind != "image" && page[i].Kind != "video" {
 			continue
 		}
 		idx := i
@@ -250,7 +250,12 @@ func handleListMedia(cfg protocol.Config, payload map[string]any) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			thumb := archive.GenerateImageThumbDataURL(page[idx].AbsPath, page[idx].IsWeChatDat)
+			var thumb string
+			if page[idx].Kind == "video" {
+				thumb = archive.GenerateVideoThumbDataURL(page[idx].AbsPath)
+			} else {
+				thumb = archive.GenerateImageThumbDataURL(page[idx].AbsPath, page[idx].IsWeChatDat)
+			}
 			if thumb == "" {
 				return
 			}

@@ -145,6 +145,13 @@ flowchart LR
 
 ---
 
+## 📝 更新日志
+
+### 2026/12/23（`v1.0.2`）
+- **修复视频缩略图不显示**：浏览会话时新增视频缩略图生成（优先读取微信/QQ 同目录自带封面图，没有时自动调用本体传入的 `CINEVEC_FFMPEG_PATH` 或系统 `ffmpeg` 纯内存抽帧，不写临时文件）。
+
+---
+
 ## 🤝 社区与致谢
 
 [![LINUX DO](https://img.shields.io/badge/Community-LINUX_DO-111827?style=flat-square)](https://linux.do/)

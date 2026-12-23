@@ -148,6 +148,13 @@ flowchart LR
 
 ---
 
+## 📝 Changelog
+
+### 2026/12/23 (`v1.0.2`)
+- **Fixed video preview thumbnails**: Added video thumbnail generation in the browse grid (checks sibling cover images in WeChat/QQ caches first, then extracts a single JPEG frame via `CINEVEC_FFMPEG_PATH` / system `ffmpeg` in memory without writing temp files).
+
+---
+
 ## 🤝 Community & Acknowledgments
 
 [![LINUX DO](https://img.shields.io/badge/Community-LINUX_DO-111827?style=flat-square)](https://linux.do/)

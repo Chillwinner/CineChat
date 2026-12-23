@@ -2,6 +2,7 @@ package archive
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"fmt"
 	"image"
@@ -10,6 +11,11 @@ import (
 	"image/jpeg"
 	_ "image/png"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
 )
 
 type datSignature struct {
@@ -128,4 +134,88 @@ func GenerateImageThumbDataURL(path string, isDat bool) string {
 		return ""
 	}
 	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())
+}
+
+var (
+	ffmpegOnce sync.Once
+	ffmpegBin  string
+)
+
+func resolveFFmpeg() string {
+	ffmpegOnce.Do(func() {
+		for _, envKey := range []string{"CINEVEC_FFMPEG_PATH", "PICA_FFMPEG_PATH", "FFMPEG_PATH"} {
+			if p := strings.TrimSpace(os.Getenv(envKey)); p != "" {
+				if info, err := os.Stat(p); err == nil && !info.IsDir() {
+					ffmpegBin = p
+					return
+				}
+			}
+		}
+		if p, err := exec.LookPath("ffmpeg"); err == nil {
+			ffmpegBin = p
+		}
+	})
+	return ffmpegBin
+}
+
+func runFFmpegFrame(bin, videoPath, seek string) []byte {
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	args := []string{
+		"-hide_banner",
+		"-loglevel", "error",
+	}
+	if seek != "" {
+		args = append(args, "-ss", seek)
+	}
+	args = append(args,
+		"-i", videoPath,
+		"-frames:v", "1",
+		"-vf", "scale='min(320,iw)':-2",
+		"-q:v", "6",
+		"-f", "image2pipe",
+		"-vcodec", "mjpeg",
+		"pipe:1",
+	)
+	cmd := exec.CommandContext(ctx, bin, args...)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if err := cmd.Run(); err != nil {
+		return nil
+	}
+	return out.Bytes()
+}
+
+// GenerateVideoThumbDataURL extracts a lightweight JPEG thumbnail data URL for a video.
+// It checks sibling cover files (used by WeChat/QQ native caches) first, then falls back to FFmpeg.
+func GenerateVideoThumbDataURL(videoPath string) string {
+	ext := filepath.Ext(videoPath)
+	stem := strings.TrimSuffix(videoPath, ext)
+	for _, cand := range []string{
+		stem + ".jpg",
+		stem + ".jpeg",
+		stem + ".png",
+		stem + ".webp",
+		stem + "_thumb.jpg",
+		videoPath + ".jpg",
+	} {
+		if info, err := os.Stat(cand); err == nil && !info.IsDir() && info.Size() > 0 {
+			if thumb := GenerateImageThumbDataURL(cand, false); thumb != "" {
+				return thumb
+			}
+		}
+	}
+
+	bin := resolveFFmpeg()
+	if bin == "" {
+		return ""
+	}
+	data := runFFmpegFrame(bin, videoPath, "0.5")
+	if len(data) < 256 {
+		data = runFFmpegFrame(bin, videoPath, "0")
+	}
+	if len(data) < 256 {
+		return ""
+	}
+	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(data)
 }
